@@ -1,0 +1,7 @@
+node_modules/
+dist/
+www/
+site/
+*.tgz
+__pycache__/
+.ruff_cache/

@@ -1,0 +1,53 @@
+{
+  "name": "sscd-onnx-web",
+  "version": "0.1.0",
+  "description": "SSCD copy-detection descriptors in the browser: ONNX Runtime Web on WebGPU or WebAssembly, Pillow-exact preprocessing",
+  "license": "MIT",
+  "author": "Chad Loder",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chad-loder/sscd-onnx-web.git"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./preprocess": {
+      "types": "./dist/preprocess.d.ts",
+      "default": "./dist/preprocess.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "build": "tsc -p . && node scripts/build-demo.mjs",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.demo.json",
+    "test": "node --test test/*.test.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "@jsquash/avif": "2.1.1",
+    "@jsquash/jpeg": "1.6.0",
+    "@jsquash/jxl": "1.3.0",
+    "@jsquash/png": "3.1.1",
+    "@jsquash/webp": "1.5.0",
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@webgpu/types": "0.1.74",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
+  }
+}

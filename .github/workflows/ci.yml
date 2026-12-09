@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, test & build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # pnpm-workspace.yaml refuses any version younger than 14 days, as uv's exclude-newer does for Python.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck the library and the demo
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Build the library, the demo page and the parity harness
+        run: pnpm build
+      - name: Pack
+        run: pnpm pack --out sscd-onnx-web.tgz
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: build
+          path: |
+            sscd-onnx-web.tgz
+            site/index.html
+          if-no-files-found: error
+          retention-days: 7
+
+  meta:
+    name: Validate CI config
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: $/.github/actions/setup-uv-pinned
+      # The repo's pinned hooks: whitespace, large files, actionlint, workflow and Renovate schemas, zizmor.
+      - name: Hooks
+        run: uvx prek@0.6.0 run --hook-stage pre-push --all-files --show-diff-on-failure
+
+  ci-ok:
+    name: CI green
+    if: always()
+    needs: [check, meta]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}

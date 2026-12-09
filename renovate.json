@@ -1,0 +1,122 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    "security:openssf-scorecard"
+  ],
+  "osvVulnerabilityAlerts": true,
+  "dependencyDashboard": {
+    "osvVulnerabilitySummary": "unresolved"
+  },
+  "vulnerabilityAlerts": {
+    "description": "Overrides minimumReleaseAge in every package rule, so this is the longest cooldown any rule sets",
+    "labels": ["security"],
+    "minimumReleaseAge": "14 days"
+  },
+  "pre-commit": {
+    "enabled": true
+  },
+  "platformCommit": "enabled",
+  "rangeStrategy": "pin",
+  "customManagers": [
+    {
+      "description": "PyPI tools run with uvx <pkg>@<version> in workflow steps",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/(workflows|actions)/.+\\.ya?ml$/"],
+      "matchStrings": ["uvx (?:--[a-z-]+ )*(?<depName>[A-Za-z0-9_.-]+)@(?<currentValue>[0-9][^\\s\"']*)"],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "Values annotated with # renovate: datasource=<ds> depName=<name>",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/(workflows|actions)/.+\\.ya?ml$/"],
+      "matchStrings": ["\"(?<currentValue>[^\"]+)\" # renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)"]
+    },
+    {
+      "description": "Renovate image, looked up on Docker Hub because GHCR has no release dates for the cooldown; both registries serve the same digest",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/renovate\\.yml$/"],
+      "matchStrings": ["renovate-version: (?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "depNameTemplate": "renovate/renovate",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "timezone": "Etc/UTC",
+  "prCreation": "not-pending",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "7-day cooldown for every manager; pnpm-workspace.yaml refuses anything younger than 14 days, so npm updates wait for that",
+      "matchManagers": ["npm", "pre-commit", "github-actions", "custom.regex"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "npm packages: 14 days, matching minimumReleaseAge in pnpm-workspace.yaml",
+      "matchManagers": ["npm"],
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "The runtime and the decoders decide the vectors: individual PRs, manual review, browser parity check before merge",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["onnxruntime-web", "@jsquash/**"],
+      "automerge": false,
+      "labels": ["parity"]
+    },
+    {
+      "description": "Group build and type tooling",
+      "groupName": "build tools",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript", "esbuild", "@webgpu/types", "@types/**"]
+    },
+    {
+      "description": "Group the demo's React packages",
+      "groupName": "react",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"]
+    },
+    {
+      "description": "Group pre-commit hook updates into a single PR",
+      "groupName": "pre-commit hooks",
+      "matchManagers": ["pre-commit"]
+    },
+    {
+      "description": "Privileged actions: individual PRs, 14-day cooldown, manual review required",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["actions/checkout", "actions/deploy-pages", "actions/upload-pages-artifact", "actions/setup-node"],
+      "groupName": null,
+      "minimumReleaseAge": "14 days",
+      "labels": ["security", "privileged-action"],
+      "prPriority": 10
+    },
+    {
+      "description": "Publish path: privileged cooldown, manual review",
+      "matchFileNames": [".github/workflows/release.yml", ".github/workflows/pages.yml"],
+      "minimumReleaseAge": "14 days",
+      "automerge": false,
+      "labels": ["security", "privileged-action"]
+    },
+    {
+      "description": "The custom manager for renovate/renovate updates this image",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "enabled": false
+    },
+    {
+      "description": "Low-privilege actions: grouped, standard cooldown",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions (low-privilege)",
+      "matchPackageNames": ["!actions/checkout", "!actions/deploy-pages", "!actions/upload-pages-artifact", "!actions/setup-node"]
+    },
+    {
+      "description": "Automerge non-major build tool updates (skip 0.x)",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript", "@types/**"],
+      "matchCurrentVersion": "!/^0/",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    }
+  ]
+}
