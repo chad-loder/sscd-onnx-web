@@ -61,8 +61,8 @@ export interface Messages {
 }
 
 const en: Messages = {
-  docTitle: "SSCD copy detection in the browser",
-  title: "SSCD copy detection",
+  docTitle: "Detect duplicate images in the browser",
+  title: "Detect duplicate images",
   intro:
     "Put two images side by side to see whether one is a copy of the other: a crop, a rescale, a recompression, a " +
     "filter, a mirror or an edit. Images stay on this device; the page has no server.",
@@ -104,8 +104,8 @@ const en: Messages = {
 /** Latin American and European Spanish share most text; these are the words that differ. */
 function spanish(add: string, addImperative: string, byDefault: string): Messages {
   return {
-    docTitle: "Detección de copias con SSCD en el navegador",
-    title: "Detección de copias con SSCD",
+    docTitle: "Detecta imágenes duplicadas en el navegador",
+    title: "Detecta imágenes duplicadas",
     intro:
       "Coloca dos imágenes una al lado de la otra para saber si una es copia de la otra: un recorte, un cambio de " +
       "tamaño, una recompresión, un filtro, un reflejo o una edición. Las imágenes no salen de este dispositivo; la " +
@@ -153,8 +153,8 @@ function spanish(add: string, addImperative: string, byDefault: string): Message
  */
 function french(colon: string, semi: string): Messages {
   return {
-    docTitle: "Détection de copies SSCD dans le navigateur",
-    title: "Détection de copies SSCD",
+    docTitle: "Détectez les images en double dans le navigateur",
+    title: "Détectez les images en double",
     intro:
       `Placez deux images côte à côte pour savoir si l'une est une copie de l'autre${colon} recadrage, ` +
       "redimensionnement, recompression, filtre, miroir ou retouche. Les images restent sur cet appareil" +
@@ -199,8 +199,8 @@ function french(colon: string, semi: string): Messages {
 }
 
 const de: Messages = {
-  docTitle: "SSCD-Kopienerkennung im Browser",
-  title: "SSCD-Kopienerkennung",
+  docTitle: "Doppelte Bilder im Browser erkennen",
+  title: "Doppelte Bilder erkennen",
   intro:
     "Legen Sie zwei Bilder nebeneinander, um zu prüfen, ob eines eine Kopie des anderen ist: ein Ausschnitt, eine " +
     "Größenänderung, eine erneute Komprimierung, ein Filter, eine Spiegelung oder eine Bearbeitung. Die Bilder bleiben " +
@@ -244,8 +244,8 @@ const de: Messages = {
 };
 
 const ja: Messages = {
-  docTitle: "ブラウザーで SSCD コピー検出",
-  title: "SSCD コピー検出",
+  docTitle: "ブラウザーで重複画像を検出",
+  title: "重複画像を検出",
   intro:
     "2 枚の画像を並べて、一方がもう一方のコピーかどうかを確かめます。切り抜き、拡大縮小、再圧縮、フィルター、" +
     "左右反転、編集に対応します。画像はこのデバイスから外に出ません。このページにはサーバーがありません。",
@@ -285,8 +285,8 @@ const ja: Messages = {
 };
 
 const zhHans: Messages = {
-  docTitle: "在浏览器中进行 SSCD 副本检测",
-  title: "SSCD 副本检测",
+  docTitle: "在浏览器中检测重复图片",
+  title: "检测重复图片",
   intro:
     "将两张图片并排放置，判断其中一张是否为另一张的副本：裁剪、缩放、重新压缩、滤镜、镜像或编辑。" +
     "图片不会离开此设备；本页面没有服务器。",
@@ -326,8 +326,8 @@ const zhHans: Messages = {
 };
 
 const ptBR: Messages = {
-  docTitle: "Detecção de cópias com SSCD no navegador",
-  title: "Detecção de cópias com SSCD",
+  docTitle: "Detecte imagens duplicadas no navegador",
+  title: "Detecte imagens duplicadas",
   intro:
     "Coloque duas imagens lado a lado para ver se uma é cópia da outra: um recorte, um redimensionamento, uma " +
     "recompressão, um filtro, um espelhamento ou uma edição. As imagens ficam neste dispositivo; a página não tem " +
@@ -371,8 +371,8 @@ const ptBR: Messages = {
 };
 
 const uk: Messages = {
-  docTitle: "Виявлення копій SSCD у браузері",
-  title: "Виявлення копій SSCD",
+  docTitle: "Виявляйте дублікати зображень у браузері",
+  title: "Виявляйте дублікати зображень",
   intro:
     "Розмістіть два зображення поруч, щоб перевірити, чи є одне копією іншого: обрізаним, масштабованим, повторно " +
     "стиснутим, із фільтром, віддзеркаленим чи відредагованим. Зображення не залишають цей пристрій; сторінка не має " +
@@ -415,8 +415,8 @@ const uk: Messages = {
 };
 
 const ko: Messages = {
-  docTitle: "브라우저에서 SSCD 복제 이미지 감지",
-  title: "SSCD 복제 이미지 감지",
+  docTitle: "브라우저에서 중복 이미지 감지",
+  title: "중복 이미지 감지",
   intro:
     "두 이미지를 나란히 놓고 한쪽이 다른 쪽의 복제본인지 확인합니다. 자르기, 크기 조정, 재압축, 필터, 좌우 반전, " +
     "편집을 감지합니다. 이미지는 이 기기를 벗어나지 않으며, 이 페이지에는 서버가 없습니다.",

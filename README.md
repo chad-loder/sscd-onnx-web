@@ -1,8 +1,12 @@
 # sscd-onnx-web
 
-Find copies of images in the browser, without sending them to a server. SSCD turns each image into a vector of 512
-numbers, and two images are copies when their vectors are close. `sscd-onnx-web` computes the same vectors
-as the Python package, so a browser and a server can compare images against each other with one threshold.
+Detect duplicate images in the browser: crops, rescales, recompressions, filters, mirrored and edited reposts. Images
+never leave the device.
+
+[SSCD](https://arxiv.org/abs/2202.10261) turns each image into a vector, a list of 512 numbers, and two images are
+copies when their vectors are close. `sscd-onnx-web` runs the model from
+[`sscd-onnx`](https://github.com/chad-loder/sscd-onnx) and computes the same vectors as the Python package, so a browser
+and a server can compare images against each other with one threshold.
 
 ```ts
 import { SSCDEmbedder, THRESHOLD, cosine } from "sscd-onnx-web";
