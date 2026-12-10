@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { orient, readOrientation } from "../src/orientation.ts";
+import { orient, readOrientation } from "../dist/orientation.js";
 
 globalThis.ImageData ??= class {
   constructor(data, width, height) {
@@ -38,16 +38,34 @@ function tiff(o, le) {
   return new Uint8Array(b.buffer);
 }
 
-test("readOrientation: JPEG APP1, both byte orders", () => {
+test("readOrientation: JPEG APP1, both byte orders", async () => {
   for (const le of [true, false]) {
     const t = tiff(6, le);
     const app1 = [0xff, 0xe1, 0, t.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
     const jpeg = new Uint8Array([0xff, 0xd8, ...app1, ...t, 0xff, 0xda]);
-    assert.equal(readOrientation(jpeg, "jpeg"), 6);
+    assert.equal(await readOrientation(jpeg, "jpeg"), 6);
   }
 });
 
-test("readOrientation: no EXIF and truncated EXIF read as 1", () => {
-  assert.equal(readOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xda]), "jpeg"), 1);
-  assert.equal(readOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 40, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49]), "jpeg"), 1);
+// orient<N>.avif: Pillow 13 saved with EXIF orientation N, which it writes as irot/imir and reads back as N.
+test("readOrientation: AVIF irot/imir as Pillow reports them", async () => {
+  for (let o = 1; o <= 8; o++) {
+    const b = new Uint8Array(readFileSync(new URL(`fixtures/orient${o}.avif`, import.meta.url)));
+    assert.equal(await readOrientation(b, "avif"), o, `orientation ${o}`);
+  }
+});
+
+// fixtures/orientation: make_orientation_corpus.py's files, with the orientation Pillow 13 reports for each.
+const corpus = new URL("fixtures/orientation/", import.meta.url);
+const expected = JSON.parse(readFileSync(new URL("expected.json", corpus), "utf8"));
+for (const [name, want] of Object.entries(expected)) {
+  test(`readOrientation matches Pillow: ${name}`, async () => {
+    const b = new Uint8Array(readFileSync(new URL(name, corpus)));
+    assert.equal(await readOrientation(b, name.split("-")[0]), want);
+  });
+}
+
+test("readOrientation: no EXIF and truncated EXIF read as 1", async () => {
+  assert.equal(await readOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xda]), "jpeg"), 1);
+  assert.equal(await readOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 40, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49]), "jpeg"), 1);
 });

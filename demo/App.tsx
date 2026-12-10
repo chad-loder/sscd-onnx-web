@@ -75,9 +75,18 @@ function firstImage(files: Iterable<File> | null | undefined): File | null {
   return null;
 }
 
+/** Saved language, or `null` where storage is blocked (sandboxed frames, some privacy settings). */
+function savedLocale(): string | null {
+  try {
+    return localStorage.getItem(LANG_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** ?lang= wins, then the language picked in the menu earlier, then the browser's preferences. */
 function initialLocale(): Locale {
-  const asked = new URLSearchParams(location.search).get("lang") ?? localStorage.getItem(LANG_KEY);
+  const asked = new URLSearchParams(location.search).get("lang") ?? savedLocale();
   return LOCALES.find((l) => l === asked) ?? pickLocale(navigator.languages);
 }
 
@@ -92,7 +101,11 @@ function useText(): [Locale, (l: Locale) => void, Text] {
     document.title = text.m.docTitle;
   }, [locale, text]);
   const choose = (l: Locale) => {
-    localStorage.setItem(LANG_KEY, l);
+    try {
+      localStorage.setItem(LANG_KEY, l);
+    } catch {
+      // The choice then lasts for this page only.
+    }
     setLocale(l);
   };
   return [locale, choose, text];
@@ -115,7 +128,7 @@ function useEngine(): Engine {
           runtime: CDN_RUNTIME,
           onProgress,
           ...(forced === "wasm" ? { backends: ["wasm"] } : {}),
-        }),
+        }).finally(() => URL.revokeObjectURL(String(assets.workerUrl))),
       )
       .then((s) => {
         sscd = s;
