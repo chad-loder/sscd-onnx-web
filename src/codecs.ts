@@ -120,6 +120,8 @@ export async function decodeWasm(bytes: Uint8Array, format: Format): Promise<Ima
   if (!p) {
     p = load(format, source);
     loaded.set(format, p);
+    // A failed load is retried by the next image of this format, so a network blip does not stick.
+    p.catch(() => loaded.get(format) === p && loaded.delete(format));
   }
   // A codec that fails to load throws, so a misconfigured codec path is reported instead of silently degrading.
   const decode = await p;

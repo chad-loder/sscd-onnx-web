@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resizeBilinearRGB } from "../src/resample.ts";
+import { resizeBilinearRGB } from "../dist/resample.js";
 
 const dir = process.env.SSCD_RESAMPLE_FIXTURES;
 const cases = dir ? JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")) : [];

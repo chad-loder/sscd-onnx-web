@@ -1,7 +1,9 @@
 /**
- * EXIF orientation: read tag 0x0112 from JPEG (APP1), PNG (eXIf) and WebP (EXIF chunk) files, and apply it the way
- * Pillow's `ImageOps.exif_transpose` does. Values outside 2..8 leave the image as is.
+ * EXIF orientation: read tag 0x0112 from JPEG (APP1), PNG (eXIf) and WebP (EXIF chunk) files, or AVIF's transform
+ * boxes, and apply it the way Pillow's `ImageOps.exif_transpose` does. Values outside 2..8 leave the image as is.
  */
+
+import { avifInfo } from "./avif.js";
 
 const TAG_ORIENTATION = 0x0112;
 
@@ -58,7 +60,8 @@ function pngOrientation(b: Uint8Array): number {
     if (type === "eXIf") {
       return fromTiff(b, p + 8, Math.min(b.length, p + 8 + len));
     }
-    if (type === "IDAT" || type === "IEND") {
+    // Pillow's getexif() loads the image, so it also finds an eXIf chunk written after the image data.
+    if (type === "IEND") {
       break;
     }
     p += 12 + len;
@@ -85,9 +88,15 @@ function webpOrientation(b: Uint8Array): number {
   return 1;
 }
 
-/** EXIF orientation of an encoded JPEG, PNG or WebP file; 1 for anything else or when absent. */
+/**
+ * Orientation of an encoded file as Pillow reports it: the EXIF tag for JPEG, PNG and WebP, the `irot`/`imir`
+ * transforms for AVIF; 1 for anything else or when absent.
+ */
 export function readOrientation(b: Uint8Array, format: string): number {
   try {
+    if (format === "avif") {
+      return avifInfo(b).orientation;
+    }
     if (format === "jpeg") {
       return jpegOrientation(b);
     }

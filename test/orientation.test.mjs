@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { orient, readOrientation } from "../src/orientation.ts";
+import { orient, readOrientation } from "../dist/orientation.js";
 
 globalThis.ImageData ??= class {
   constructor(data, width, height) {
@@ -45,6 +45,34 @@ test("readOrientation: JPEG APP1, both byte orders", () => {
     const jpeg = new Uint8Array([0xff, 0xd8, ...app1, ...t, 0xff, 0xda]);
     assert.equal(readOrientation(jpeg, "jpeg"), 6);
   }
+});
+
+// orient<N>.avif: Pillow 13 saved with EXIF orientation N, which it writes as irot/imir and reads back as N.
+test("readOrientation: AVIF irot/imir as Pillow reports them", () => {
+  for (let o = 1; o <= 8; o++) {
+    const b = new Uint8Array(readFileSync(new URL(`fixtures/orient${o}.avif`, import.meta.url)));
+    assert.equal(readOrientation(b, "avif"), o, `orientation ${o}`);
+  }
+});
+
+function pngChunk(type, data) {
+  const out = new Uint8Array(12 + data.length);
+  new DataView(out.buffer).setUint32(0, data.length);
+  out.set([...type].map((c) => c.charCodeAt(0)), 4);
+  out.set(data, 8);
+  return out;
+}
+
+test("readOrientation: PNG eXIf before and after the image data", () => {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const ihdr = pngChunk("IHDR", new Uint8Array(13));
+  const idat = pngChunk("IDAT", new Uint8Array(4));
+  const exif = pngChunk("eXIf", tiff(3, true));
+  const iend = pngChunk("IEND", new Uint8Array(0));
+  const png = (...chunks) => new Uint8Array([...sig, ...chunks.flatMap((c) => [...c])]);
+  assert.equal(readOrientation(png(ihdr, exif, idat, iend), "png"), 3);
+  assert.equal(readOrientation(png(ihdr, idat, exif, iend), "png"), 3);
+  assert.equal(readOrientation(png(ihdr, idat, iend, exif), "png"), 1);
 });
 
 test("readOrientation: no EXIF and truncated EXIF read as 1", () => {
