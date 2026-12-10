@@ -1,7 +1,7 @@
 name: Release
 
-# A v* tag on main builds the package and the demo page, attaches both to an immutable GitHub Release, and publishes to
-# npm with provenance once the repository variable NPM_PUBLISH is "true" and npm trusts this workflow.
+# A v* tag on main builds the package and the demo page, attests both, publishes the package to npm through the
+# reviewed npm environment, then attaches both files to an immutable GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -12,7 +12,12 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  SIGNER_WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+
 jobs:
+  # Runs the build with no token beyond contents: read and no Actions cache. CI runs the same build on every PR and
+  # main push.
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -23,12 +28,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Tag is on main and matches package.json
+      - name: Require the tagged commit to be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Require the tag to match package.json
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-          test "v$(jq -r .version package.json)" = "$TAG"
+        run: test "v$(jq -r .version package.json)" = "$TAG"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -38,54 +43,102 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm pack --out sscd-onnx-web.tgz
+      - name: Pack
+        run: |
+          mkdir dist-release
+          pnpm pack --out dist-release/sscd-onnx-web.tgz
+          cp site/index.html dist-release/sscd-onnx-web-demo.html
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release
-          path: |
-            sscd-onnx-web.tgz
-            site/index.html
+          path: dist-release/
           if-no-files-found: error
 
-  github-release:
-    name: GitHub Release
-    needs: build
+  # Holds the signing token but runs only GitHub's attest action on the built files.
+  attest:
+    name: Attest build provenance
+    needs: [build]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the release and upload its assets
+      id-token: write # sign the build provenance attestation (Sigstore)
+      attestations: write # store the attestation on this repo
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: release
-      # Releases are immutable once published, so upload every asset to a draft first.
-      - name: Draft, upload, publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          cp site/index.html sscd-onnx-web-demo.html
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" sscd-onnx-web.tgz sscd-onnx-web-demo.html
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          path: dist-release/
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist-release/*
 
-  npm:
+  # The only job npm trusts: the npm environment needs a reviewer and a v* tag.
+  publish:
     name: Publish to npm
-    needs: build
-    if: vars.NPM_PUBLISH == 'true'
+    needs: [build, attest]
     runs-on: ubuntu-latest
     environment:
       name: npm
       url: https://www.npmjs.com/package/sscd-onnx-web
     permissions:
-      id-token: write # npm trusted publishing and provenance
+      contents: read
+      id-token: write # npm Trusted Publishing and its provenance statement
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: release
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          path: dist-release/
+      - name: Verify build attestations came from this workflow and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          for f in dist-release/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER_WORKFLOW" --source-ref "$SOURCE_REF" --deny-self-hosted-runners
+          done
+      - uses: $/.github/actions/npm-publish
         with:
-          node-version: "24"
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
-      # Trusted publishing needs npm 11.5.1 or later; Node 24 ships it.
-      - run: npm publish sscd-onnx-web.tgz --provenance --access public
+          tarball: dist-release/sscd-onnx-web.tgz
+          registry-host: ${{ vars.NPM_REGISTRY_HOST }}
+          # Same bytes only: a version already on npm with other contents still fails.
+          skip-existing: "true"
+
+  upload-immutable-assets:
+    name: Attach assets to GitHub Release
+    needs: [build, attest, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release and upload its assets
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: dist-release/
+      - name: Verify build attestations came from this workflow and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          for f in dist-release/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER_WORKFLOW" --source-ref "$SOURCE_REF" --deny-self-hosted-runners
+          done
+      - name: Generate checksums
+        run: cd dist-release && sha256sum ./* > SHA256SUMS
+      # Releases are immutable once published, so every asset goes onto a draft first.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --draft --verify-tag
+      - name: Upload assets to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist-release/* --repo "$GITHUB_REPOSITORY"
+      - name: Publish release (locks immutability)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
