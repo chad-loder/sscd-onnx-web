@@ -91,7 +91,7 @@ export async function decode(src: ImageInput, opts: DecodeOptions = {}): Promise
     const decoded = await decodeWasm(bytes, format);
     if (decoded) {
       checkSize(decoded.width, decoded.height, maxPixels);
-      return opts.exif === false ? decoded : orient(decoded, readOrientation(bytes, format));
+      return opts.exif === false ? decoded : orient(decoded, await readOrientation(bytes, format));
     }
     try {
       bitmap = await createImageBitmap(new Blob([bytes as BlobPart]), {

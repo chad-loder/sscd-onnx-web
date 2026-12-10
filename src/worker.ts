@@ -129,7 +129,8 @@ async function loadVerified(
     throw new Error(`${what} ${url} does not match SHA-256 ${sha256}`);
   }
   if (cache) {
-    const copy = new globalThis.Response(buf.slice(0), { headers: { "content-type": res.headers.get("content-type") ?? "" } });
+    // The Response constructor copies the bytes, so `buf` stays usable without a second copy here.
+    const copy = new globalThis.Response(buf, { headers: { "content-type": res.headers.get("content-type") ?? "" } });
     await bestEffort(() => cache.put(url, copy));
   }
   return buf;
