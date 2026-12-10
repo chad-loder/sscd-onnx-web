@@ -18,8 +18,13 @@
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     header p { margin: 0.25rem 0; max-width: 48rem; }
     .status { color: color-mix(in srgb, currentColor 70%, transparent); font-size: 0.9rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9rem; }
+    .links a { color: var(--accent); }
     .loading { margin-top: 0.75rem; max-width: 36rem; }
+    /* Fixed line counts keep the panes still while the progress text and status change length. */
+    .loading .status { min-height: 3em; margin: 0.25rem 0 0; }
     .download { display: grid; grid-template-columns: 1fr 14rem; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+    .download > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .download .detail { color: color-mix(in srgb, currentColor 65%, transparent); font-variant-numeric: tabular-nums; }
     .download progress { width: 100%; accent-color: var(--accent); }
     @media (max-width: 40rem) { .download { grid-template-columns: 1fr; gap: 0.25rem; margin-bottom: 0.5rem; } }
