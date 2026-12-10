@@ -26,6 +26,19 @@ The model runs in a worker, on WebGPU when the browser has it and on WebAssembly
 responsive. Each vector is a `Float32Array` of 512 unit-length values; store them as you would the Python
 package's.
 
+## How it compares
+
+Perceptual hashes such as [pHash](https://www.phash.org/) and
+[PDQ](https://github.com/facebook/ThreatExchange/tree/main/pdq) hold up to resizing, recompression and mild color
+edits, but the hash describes the entire frame, so crops, mirroring, small rotations, borders and meme captions move it
+too far to match: crop away 30% of an image and PDQ finds none of the copies. SSCD learns the descriptor instead of
+designing it by hand, from the edits people make to reposted images, including text pasted over the top, so a meme
+usually matches the photo it was made from. At one false match in 10 million pairs it finds about 71% of a broad mix of
+edited copies, where PDQ finds about 50%. It looks for copies of the same image, unlike semantic embeddings such as
+[CLIP](https://arxiv.org/abs/2103.00020), which will happily match two different photos of the same dog. The
+[Python package's README](https://github.com/chad-loder/sscd-onnx#is-sscd-right-for-your-images) covers the history
+and where SSCD falls short.
+
 ## Install
 
 ```sh
