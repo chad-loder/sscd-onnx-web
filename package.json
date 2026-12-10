@@ -1,6 +1,6 @@
 {
   "name": "sscd-onnx-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Detect duplicate images in the browser with SSCD: the same vectors as the sscd-onnx Python package, on WebGPU or WebAssembly",
   "license": "MIT",
   "author": "Chad Loder",
