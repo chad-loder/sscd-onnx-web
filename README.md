@@ -3,6 +3,11 @@
 Detect duplicate images in the browser: crops, rescales, recompressions, filters, mirrored and edited reposts. Images
 never leave the device.
 
+**Try it:** [chad-loder.github.io/sscd-onnx-web](https://chad-loder.github.io/sscd-onnx-web/) compares two images
+side by side. Paste, drop or choose an image for each side.
+
+[![The demo calls a captioned, rescaled repost a copy of the original, at cosine similarity 0.671](docs/demo.webp)](https://chad-loder.github.io/sscd-onnx-web/)
+
 [SSCD](https://arxiv.org/abs/2202.10261) turns each image into a vector, a list of 512 numbers, and two images are
 copies when their vectors are close. `sscd-onnx-web` runs the model from
 [`sscd-onnx`](https://github.com/chad-loder/sscd-onnx) and computes the same vectors as the Python package, so a browser
@@ -20,9 +25,6 @@ sscd.close();
 The model runs in a worker, on WebGPU when the browser has it and on WebAssembly otherwise, so the page stays
 responsive. Each vector is a `Float32Array` of 512 unit-length values; store them as you would the Python
 package's.
-
-**Try it:** [chad-loder.github.io/sscd-onnx-web](https://chad-loder.github.io/sscd-onnx-web/) compares two images
-side by side. Paste, drop or choose an image for each side.
 
 ## Install
 
