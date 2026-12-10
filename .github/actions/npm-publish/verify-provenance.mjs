@@ -7,7 +7,9 @@ const SLSA = "https://slsa.dev/provenance/v1";
 const WORKFLOW = ".github/workflows/release.yml";
 
 const want = Buffer.from(INTEGRITY.replace(/^sha512-/, ""), "base64").toString("hex");
-const url = `https://${REGISTRY_HOST}/-/npm/v1/attestations/${encodeURIComponent(NAME).replace("%40", "@")}@${VERSION}`;
+// A scoped name keeps its leading @ and encodes the slash: @scope%2Fname.
+const path = NAME.startsWith("@") ? `@${encodeURIComponent(NAME.slice(1))}` : encodeURIComponent(NAME);
+const url = `https://${REGISTRY_HOST}/-/npm/v1/attestations/${path}@${encodeURIComponent(VERSION)}`;
 
 function check(body) {
   const slsa = body.attestations?.find((a) => a.predicateType === SLSA);
