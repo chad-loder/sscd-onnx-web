@@ -46,10 +46,11 @@ interface Progress {
   total: number | null;
 }
 
+type Downloads = Partial<Record<Download, Progress>>;
 type Engine =
-  | { phase: "loading"; downloads: Partial<Record<Download, Progress>> }
-  | { phase: "ready"; sscd: SSCDEmbedder }
-  | { phase: "failed"; error: string };
+  | { phase: "loading"; downloads: Downloads }
+  | { phase: "ready"; downloads: Downloads; sscd: SSCDEmbedder }
+  | { phase: "failed"; downloads: Downloads; error: string };
 
 interface Picture {
   blob: Blob;
@@ -136,9 +137,9 @@ function useEngine(): Engine {
           s.close();
           return;
         }
-        setEngine({ phase: "ready", sscd: s });
+        setEngine((e) => ({ phase: "ready", downloads: e.downloads, sscd: s }));
       })
-      .catch((err: unknown) => live && setEngine({ phase: "failed", error: String(err) }));
+      .catch((err: unknown) => live && setEngine((e) => ({ phase: "failed", downloads: e.downloads, error: String(err) })));
     return () => {
       live = false;
       sscd?.close();
@@ -238,15 +239,24 @@ export function App() {
           </label>
         </div>
         <p>{m.intro}</p>
-        {engine.phase === "loading" ? (
-          <Loading downloads={engine.downloads} text={text} />
-        ) : (
-          <p className="status" role="status">
-            {engine.phase === "ready" &&
-              m.ready(engine.sscd.backend === "webgpu" ? m.webgpu(engine.sscd.adapter) : m.wasm)}
-            {engine.phase === "failed" && m.failed(engine.error)}
-          </p>
-        )}
+        <nav className="links">
+          {LINKS.map(({ label, href }) => (
+            <a key={href} href={href}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <Loading
+          downloads={engine.downloads}
+          text={text}
+          status={
+            engine.phase === "ready"
+              ? m.ready(engine.sscd.backend === "webgpu" ? m.webgpu(engine.sscd.adapter) : m.wasm)
+              : engine.phase === "failed"
+                ? m.failed(engine.error)
+                : null
+          }
+        />
       </header>
 
       <div className="panes">
@@ -328,8 +338,26 @@ const DOWNLOADS: { what: Download; size: number; from: string }[] = [
   { what: "runtime", size: 29_520_971, from: "jsDelivr" },
 ];
 
-/** One bar per download, then a line while the runtime compiles the model and runs a warm-up image. */
-function Loading({ downloads, text: { m, f } }: { downloads: Partial<Record<Download, Progress>>; text: Text }) {
+const LINKS: { label: string; href: string }[] = [
+  { label: "sscd-onnx-web", href: "https://github.com/chad-loder/sscd-onnx-web" },
+  { label: "sscd-onnx", href: "https://github.com/chad-loder/sscd-onnx" },
+  { label: "Hugging Face", href: "https://huggingface.co/chadloder/sscd-onnx" },
+  { label: "SSCD (arXiv)", href: "https://arxiv.org/abs/2202.10261" },
+];
+
+/**
+ * One bar per download and a status line below them. The bars stay after loading, showing each download as done, so
+ * the panes below never move when the engine becomes ready.
+ */
+function Loading({
+  downloads,
+  text: { m, f },
+  status,
+}: {
+  downloads: Partial<Record<Download, Progress>>;
+  text: Text;
+  status: string | null;
+}) {
   const done = DOWNLOADS.every(({ what }) => {
     const p = downloads[what];
     return p !== undefined && p.total !== null && p.loaded >= p.total;
@@ -353,7 +381,7 @@ function Loading({ downloads, text: { m, f } }: { downloads: Partial<Record<Down
           </label>
         );
       })}
-      <p className="status">{done ? m.starting : m.downloadNote}</p>
+      <p className="status">{status ?? (done ? m.starting : m.downloadNote)}</p>
     </div>
   );
 }
