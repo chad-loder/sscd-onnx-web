@@ -30,7 +30,7 @@
   "scripts": {
     "build": "tsc -p . && node scripts/build-demo.mjs",
     "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.demo.json",
-    "test": "node --test test/*.test.mjs",
+    "test": "tsc -p . && node --test test/*.test.mjs",
     "serve": "node scripts/serve.mjs"
   },
   "dependencies": {

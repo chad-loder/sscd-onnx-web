@@ -21,8 +21,11 @@ export interface InitRequest {
   wasmPaths: string | undefined;
   runtime: RuntimeSource | undefined;
   numThreads: number | undefined;
-  /** Directory URL of the jSquash codec .wasm files, the compiled codecs, or `null` for the browser decoders only. */
-  codecs: string | CodecModules | null;
+  /**
+   * Directory URL of the jSquash codec .wasm files, the compiled codecs, `null` for the browser decoders only, or
+   * `undefined` for `codecs/` beside the worker script.
+   */
+  codecs: string | CodecModules | null | undefined;
   cacheName: string | null;
   /** Bytes of `ort-wasm-simd-threaded.jsep.wasm`; when set, both backends run the JSEP build and nothing is fetched. */
   wasmBinary: ArrayBuffer | undefined;

@@ -88,7 +88,19 @@ async function readWithProgress(res: globalThis.Response, report: (loaded: numbe
   return out.buffer;
 }
 
-/** File bytes from the Cache Storage copy when it still matches `sha256`, else from the network, with progress. */
+/** `op`'s result, or `undefined` when Cache Storage refuses (private windows, opaque origins, a full quota). */
+async function bestEffort<T>(op: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await op();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * File bytes from the Cache Storage copy when it still matches `sha256`, else from the network, with progress. A file
+ * without a hash is never cached, since nothing could tell a stale copy from the current one.
+ */
 async function loadVerified(
   what: Download,
   url: string,
@@ -97,15 +109,16 @@ async function loadVerified(
   quiet = false,
 ): Promise<ArrayBuffer> {
   const report = (loaded: number, total: number | null) => quiet || post({ type: "progress", what, loaded, total });
-  const cache = cacheName !== null && "caches" in self ? await caches.open(cacheName) : null;
-  const hit = await cache?.match(url);
+  const cache =
+    cacheName !== null && sha256 !== null && "caches" in self ? await bestEffort(() => caches.open(cacheName)) : undefined;
+  const hit = cache && (await bestEffort(() => cache.match(url)));
   if (hit) {
-    const buf = await hit.arrayBuffer();
-    if (await verified(buf, sha256)) {
+    const buf = await bestEffort(() => hit.arrayBuffer());
+    if (buf && (await verified(buf, sha256))) {
       report(buf.byteLength, buf.byteLength);
       return buf;
     }
-    await cache?.delete(url);
+    await bestEffort(() => cache.delete(url));
   }
   const res = await fetch(url);
   if (!res.ok) {
@@ -115,7 +128,11 @@ async function loadVerified(
   if (!(await verified(buf, sha256))) {
     throw new Error(`${what} ${url} does not match SHA-256 ${sha256}`);
   }
-  await cache?.put(url, new globalThis.Response(buf.slice(0), { headers: { "content-type": res.headers.get("content-type") ?? "" } }));
+  if (cache) {
+    // The Response constructor copies the bytes, so `buf` stays usable without a second copy here.
+    const copy = new globalThis.Response(buf, { headers: { "content-type": res.headers.get("content-type") ?? "" } });
+    await bestEffort(() => cache.put(url, copy));
+  }
   return buf;
 }
 
@@ -141,12 +158,31 @@ async function gpuAdapter(): Promise<string | null> {
   return [...new Set([info?.vendor, info?.architecture, info?.description].filter(Boolean))].join(" ") || "unknown";
 }
 
+/** `codecs/` beside this script; a blob: worker has no directory, so the page must name one or pass the modules. */
+function defaultCodecs(): string {
+  if (self.location.protocol === "blob:") {
+    throw new Error("a worker started from a blob: URL needs codecPath or codecModules");
+  }
+  return new URL("codecs/", self.location.href).href;
+}
+
 async function init(req: InitRequest): Promise<void> {
-  setCodecs(req.codecs);
+  setCodecs(req.codecs === undefined ? defaultCodecs() : req.codecs);
   const [model, fetched] = await Promise.all([
     loadVerified("model", req.modelUrl, req.sha256, req.cacheName),
     req.runtime ? loadRuntime(req.runtime, req.cacheName) : null,
   ]);
+  try {
+    await openSession(req, model, fetched);
+  } finally {
+    // ONNX Runtime imports the loader while creating the first session; nothing reads the URL after that.
+    if (fetched) {
+      URL.revokeObjectURL(fetched.mjs);
+    }
+  }
+}
+
+async function openSession(req: InitRequest, model: ArrayBuffer, fetched: { mjs: string; wasm: ArrayBuffer } | null): Promise<void> {
   const wasmBinary = fetched?.wasm ?? req.wasmBinary;
   const wasmPaths = fetched ? { mjs: fetched.mjs } : req.wasmPaths;
   const errors: string[] = [];
@@ -184,7 +220,15 @@ async function init(req: InitRequest): Promise<void> {
     }
     // The page times the warm-up run from "loaded" to "ready", so a runtime that hangs is detected and replaced.
     post({ type: "loaded", backend, threads: backend === "wasm" ? ort.env.wasm.numThreads ?? null : null });
-    await run(normalize(new Uint8Array(3 * INPUT_SIZE ** 2).fill(128)), 1);
+    try {
+      await run(normalize(new Uint8Array(3 * INPUT_SIZE ** 2).fill(128)), 1);
+    } catch (err) {
+      // A GPU can open the session and still fail or compute garbage; the next backend gets its turn.
+      errors.push(`${backend} warm-up: ${String(err)}`);
+      await session.release().catch(() => undefined);
+      session = null;
+      continue;
+    }
     post({ type: "ready", backend, adapter });
     return;
   }

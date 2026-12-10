@@ -51,7 +51,8 @@ The embedder fetches a few files at runtime. Serve them from your own origin:
 - **ONNX Runtime.** Copy `ort-wasm-simd-threaded.jsep.{mjs,wasm}` and `ort-wasm-simd-threaded.{mjs,wasm}` from
   `onnxruntime-web/dist` into one directory and pass it as `wasmPaths`.
 - **Image decoders.** Copy the five jSquash `.wasm` files (`mozjpeg_dec`, `squoosh_png_bg`, `webp_dec`, `avif_dec`,
-  `jxl_dec`) into `codecs/` beside the worker script, or pass `codecPath`.
+  `jxl_dec`) into `codecs/` beside the worker script, or pass `codecPath`. Vite, webpack and Parcel bundle the
+  worker themselves and give it a hashed name, so with a bundler pass `codecPath`.
 - **Or ONNX Runtime from a CDN.** Pass `runtime: CDN_RUNTIME` and the worker fetches the JSEP build from jsDelivr,
   checks both files against hashes pinned in this package, and caches them with the model. Pass `codecModules` (the
   five decoders, compiled) to serve nothing but the page. `scripts/build-demo.mjs` does both for the demo.
@@ -72,10 +73,10 @@ The embedder fetches a few files at runtime. Serve them from your own origin:
 | `onProgress` | | `(what, loaded, total)` as the model and the runtime download |
 | `wasmBinary` | | ONNX Runtime's JSEP binary, in place of `wasmPaths`; both backends then run it |
 | `codecModules` | | the decoders as compiled `WebAssembly.Module`s by file name (`CODEC_FILES`), in place of `codecPath` |
-| `cacheName` | `"sscd-onnx"` | Cache Storage bucket for the model; `null` disables caching |
+| `cacheName` | `"sscd-onnx"` | Cache Storage bucket for the model and runtime, each re-checked against its hash; `null` disables caching, and a model without `sha256` is never cached |
 | `numThreads` | chosen by ONNX Runtime | WebAssembly threads |
 | `warmupTimeoutMs` | 10,000 | how long multithreaded WebAssembly may take to warm up before falling back to one thread |
-| `workerUrl` | `worker.js` beside the module | for bundlers that emit the worker elsewhere |
+| `workerUrl` | `worker.js` beside the module | the worker script, when it is not bundled or served beside the module |
 
 `embed(images, { exif, maxPixels })` applies EXIF orientation by default and rejects images over 50 megapixels.
 `embedDetailed` returns a result per image, with an error instead of a vector for images that fail to decode,

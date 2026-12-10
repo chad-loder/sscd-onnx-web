@@ -1,5 +1,5 @@
 /**
- * SSCD copy-detection descriptors in the browser.
+ * Detect duplicate images in the browser: SSCD vectors that match the `sscd-onnx` Python package.
  *
  * ```ts
  * const sscd = await SSCDEmbedder.create({ wasmPaths: "/ort/" });
@@ -40,7 +40,10 @@ export interface EmbedderOptions {
   sha256?: string | null;
   /** Backends to try in order (default `["webgpu", "wasm"]`). */
   backends?: Backend[];
-  /** URL prefix serving onnxruntime-web's `ort-wasm-simd-threaded.jsep.{mjs,wasm}`. */
+  /**
+   * URL prefix serving onnxruntime-web's `ort-wasm-simd-threaded.jsep.{mjs,wasm}` (WebGPU) and
+   * `ort-wasm-simd-threaded.{mjs,wasm}` (WebAssembly).
+   */
   wasmPaths?: string;
   /** WebAssembly threads; ONNX Runtime picks a default and uses 1 unless the page is cross-origin isolated. */
   numThreads?: number;
@@ -57,7 +60,10 @@ export interface EmbedderOptions {
    * `onnxruntime-web-use-extern-wasm` condition, so its loader script is part of the worker.
    */
   wasmBinary?: ArrayBuffer;
-  /** Cache Storage bucket for the model bytes, re-verified on every load; `null` disables caching. */
+  /**
+   * Cache Storage bucket for the model and runtime, re-verified against their hashes on every load; `null` disables
+   * caching. A file without a hash is never cached. Caching is skipped where the browser refuses it.
+   */
   cacheName?: string | null;
   /** How long multithreaded WebAssembly may take for the warm-up inference before falling back to one thread. */
   warmupTimeoutMs?: number;
@@ -99,6 +105,8 @@ export class SSCDEmbedder {
   readonly adapter: string | null;
   #worker: Worker;
   #next = 1;
+  /** Why the embedder stopped, or `null` while it runs. */
+  #closed: string | null = null;
   #pending = new Map<number, { resolve: (r: ImageResult[]) => void; reject: (e: Error) => void }>();
 
   private constructor(worker: Worker, backend: Backend, adapter: string | null) {
@@ -118,12 +126,8 @@ export class SSCDEmbedder {
         p?.reject(new Error(msg.message));
       }
     };
-    worker.onerror = (ev) => {
-      for (const p of this.#pending.values()) {
-        p.reject(new Error(ev.message));
-      }
-      this.#pending.clear();
-    };
+    // An uncaught worker error leaves its state unknown, so the embedder stops rather than risk lost replies.
+    worker.onerror = (ev) => this.#shutDown(`worker failed: ${ev.message}`);
   }
 
   /**
@@ -143,11 +147,15 @@ export class SSCDEmbedder {
   }
 
   static async #start(opts: EmbedderOptions): Promise<SSCDEmbedder> {
-    const workerUrl = new URL(opts.workerUrl ?? new URL("./worker.js", import.meta.url), location.href);
-    const worker = new Worker(workerUrl, { type: "module" });
+    // Vite, webpack and Parcel bundle a worker only when it is constructed with this literal form.
+    const worker =
+      opts.workerUrl !== undefined
+        ? new Worker(new URL(opts.workerUrl, location.href), { type: "module" })
+        : new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     const init: InitRequest = {
       codecs:
-        opts.codecModules ?? (opts.codecPath !== undefined ? opts.codecPath : new URL("codecs/", workerUrl).href),
+        opts.codecModules ??
+        (typeof opts.codecPath === "string" ? new URL(opts.codecPath, location.href).href : opts.codecPath),
       wasmBinary: opts.wasmBinary,
       runtime: opts.runtime,
       type: "init",
@@ -191,11 +199,20 @@ export class SSCDEmbedder {
    * `embedding: null` and an `error`; a runtime failure rejects the whole call.
    */
   embedDetailed(images: ImageInput[], opts: EmbedOptions = {}): Promise<ImageResult[]> {
+    if (this.#closed !== null) {
+      return Promise.reject(new Error(this.#closed));
+    }
     const id = this.#next++;
     const { withPixels = false, ...decode } = opts;
     return new Promise((resolve, reject) => {
       this.#pending.set(id, { resolve, reject });
-      this.#worker.postMessage({ type: "embed", id, images, decode, withPixels });
+      try {
+        this.#worker.postMessage({ type: "embed", id, images, decode, withPixels });
+      } catch (err) {
+        // DataCloneError: a closed ImageBitmap, or a value the structured clone cannot copy.
+        this.#pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
     });
   }
 
@@ -210,11 +227,16 @@ export class SSCDEmbedder {
     });
   }
 
-  /** Stop the worker and release the session. */
+  /** Stop the worker and release the session; later calls reject. */
   close(): void {
+    this.#shutDown("embedder closed");
+  }
+
+  #shutDown(reason: string): void {
+    this.#closed ??= reason;
     this.#worker.terminate();
     for (const p of this.#pending.values()) {
-      p.reject(new Error("embedder closed"));
+      p.reject(new Error(reason));
     }
     this.#pending.clear();
   }

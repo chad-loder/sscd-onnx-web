@@ -12,6 +12,7 @@
  */
 
 import { decodeWasm, sniff } from "./codecs.js";
+import { headerSize } from "./dimensions.js";
 import { orient, readOrientation } from "./orientation.js";
 import { resizeBilinearRGB } from "./resample.js";
 
@@ -83,10 +84,14 @@ export async function decode(src: ImageInput, opts: DecodeOptions = {}): Promise
           ? new Uint8Array(src.buffer, src.byteOffset, src.byteLength)
           : new Uint8Array(src);
     const format = sniff(bytes);
+    const header = headerSize(bytes, format);
+    if (header) {
+      checkSize(header.width, header.height, maxPixels);
+    }
     const decoded = await decodeWasm(bytes, format);
     if (decoded) {
       checkSize(decoded.width, decoded.height, maxPixels);
-      return opts.exif === false ? decoded : orient(decoded, readOrientation(bytes, format));
+      return opts.exif === false ? decoded : orient(decoded, await readOrientation(bytes, format));
     }
     try {
       bitmap = await createImageBitmap(new Blob([bytes as BlobPart]), {
