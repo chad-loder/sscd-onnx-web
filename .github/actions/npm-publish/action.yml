@@ -114,10 +114,11 @@ runs:
         NODE_BIN: ${{ steps.node.outputs.bin }}
         TARBALL: ${{ inputs.tarball }}
         REGISTRY_HOST: ${{ inputs.registry-host }}
-      # A tarball runs no lifecycle scripts, and --ignore-scripts keeps it that way.
+      # A tarball runs no lifecycle scripts, and --ignore-scripts keeps it that way. npm reads a relative "dir/file.tgz"
+      # as a GitHub owner/repo shorthand, so the path is made absolute.
       run: |
         export PATH="$NODE_BIN:$PATH"
-        npm publish "$TARBALL" --registry "https://$REGISTRY_HOST/" --access public --provenance --ignore-scripts
+        npm publish "$(realpath -e "$TARBALL")" --registry "https://$REGISTRY_HOST/" --access public --provenance --ignore-scripts
     - name: Confirm the registry serves provenance for these bytes
       if: steps.existing.outputs.publish == 'true'
       shell: bash
