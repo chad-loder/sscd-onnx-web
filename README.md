@@ -32,12 +32,12 @@ package's.
 npm install sscd-onnx-web
 ```
 
-Releases from v0.1.1 on are published from GitHub Actions with npm provenance, which `npm audit signatures` checks.
+Releases from v0.1.2 on are published from GitHub Actions with npm provenance, which `npm audit signatures` checks.
 Each release's tarball also carries a GitHub build attestation:
 
 ```sh
-npm pack sscd-onnx-web@0.1.1
-gh attestation verify sscd-onnx-web-0.1.1.tgz --repo chad-loder/sscd-onnx-web
+npm pack sscd-onnx-web@0.1.2
+gh attestation verify sscd-onnx-web-0.1.2.tgz --repo chad-loder/sscd-onnx-web
 ```
 
 To build from a clone instead:
