@@ -1,0 +1,114 @@
+name: Publish to npm
+description: >-
+  Checks the tarball against the tag, uploads it with npm Trusted Publishing, and confirms the registry serves a SLSA
+  provenance statement for exactly these bytes from this workflow and ref. Node and npm are pinned by exact version;
+  no registry token, no .npmrc, no Actions cache, no repo checkout. The calling job needs id-token: write.
+inputs:
+  tarball:
+    description: The package tarball to publish, as built and attested by this workflow.
+    required: true
+  registry-host:
+    description: >-
+      Registry to publish to: registry.npmjs.org (release tags only). Pass the job's deployment environment variable
+      `vars.NPM_REGISTRY_HOST`, so the destination comes from the GitHub environment (and its reviewer and ref
+      policies), not the workflow text. No default: a missing or misnamed value fails instead of falling through.
+    required: true
+  skip-existing:
+    description: >-
+      Accept a version the registry already has when its integrity matches the tarball, instead of failing. Lets a
+      rerun finish after a publish that succeeded, or after a first version published by hand.
+    default: "false"
+outputs:
+  published:
+    description: '"true" when this run uploaded the tarball, "false" when the registry already had it.'
+    value: ${{ steps.existing.outputs.publish }}
+runs:
+  using: composite
+  steps:
+    - name: Refuse unexpected contexts
+      shell: bash
+      env:
+        REGISTRY_HOST: ${{ inputs.registry-host }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        case "$GITHUB_EVENT_NAME" in push|workflow_dispatch) ;; *) fail "refusing to publish from a $GITHUB_EVENT_NAME event" ;; esac
+        case "$REGISTRY_HOST" in
+          registry.npmjs.org) [[ "$GITHUB_REF" == refs/tags/v* ]] || fail "npm accepts only v* release tags, not $GITHUB_REF" ;;
+          *) fail "unsupported registry host: '$REGISTRY_HOST'" ;;
+        esac
+        stray=$(env | cut -d= -f1 | grep -iE '^(NPM_CONFIG_|NODE_OPTIONS$|NODE_EXTRA_CA_CERTS$|NODE_TLS_REJECT_UNAUTHORIZED$|NODE_PATH$|NODE_AUTH_TOKEN$|COREPACK_)' || true)
+        [[ -z "$stray" ]] || fail "environment would steer node or npm: $(echo $stray)"
+
+    # Trusted publishing needs npm 11.5.1 or later; Node 24.22.1 ships npm 11.19.1. Without registry-url, setup-node
+    # writes no .npmrc and sets no token variable.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.22.1
+        package-manager-cache: false
+    - name: Check npm and the tarball
+      id: check
+      shell: bash
+      env:
+        TARBALL: ${{ inputs.tarball }}
+        TAG: ${{ github.ref_name }}
+      # Steps that neither sign nor upload drop the OIDC request credentials GitHub injects into every step of an
+      # id-token job, so their child processes never see them.
+      run: |
+        unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+        fail() { echo "::error::$1"; exit 1; }
+        [[ "$(npm --version)" == 11.19.1 ]] || fail "expected npm 11.19.1, got $(npm --version)"
+        manifest=$(tar -xzOf "$TARBALL" package/package.json)
+        name=$(jq -r .name <<<"$manifest")
+        version=$(jq -r .version <<<"$manifest")
+        [[ "v$version" == "$TAG" ]] || fail "tarball is version $version, tag is $TAG"
+        [[ "$(jq -r '.scripts // {} | keys[] | select(test("^(pre|post)?(publish|pack)$|^prepare$"))' <<<"$manifest")" == "" ]] \
+          || fail "tarball declares publish lifecycle scripts"
+        integrity="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)"
+        sha256sum "$TARBALL"
+        echo "$name@$version $integrity"
+        { echo "name=$name"; echo "version=$version"; echo "integrity=$integrity"; } >> "$GITHUB_OUTPUT"
+    - name: Check whether the registry already has this version
+      id: existing
+      shell: bash
+      env:
+        REGISTRY_HOST: ${{ inputs.registry-host }}
+        NAME: ${{ steps.check.outputs.name }}
+        VERSION: ${{ steps.check.outputs.version }}
+        INTEGRITY: ${{ steps.check.outputs.integrity }}
+        SKIP_EXISTING: ${{ inputs.skip-existing }}
+      run: |
+        unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+        fail() { echo "::error::$1"; exit 1; }
+        url="https://$REGISTRY_HOST/$(jq -rn --arg n "$NAME" '$n|@uri')/$VERSION"
+        status=$(curl -sS -o meta.json -w '%{http_code}' "$url")
+        case "$status" in
+          404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+          200)
+            have=$(jq -r .dist.integrity meta.json)
+            [[ "$have" == "$INTEGRITY" ]] || fail "$NAME@$VERSION is already on $REGISTRY_HOST with different contents ($have)"
+            [[ "$SKIP_EXISTING" == true ]] || fail "$NAME@$VERSION is already on $REGISTRY_HOST; rerun with skip-existing to accept it"
+            echo "::notice::$NAME@$VERSION is already on $REGISTRY_HOST with these bytes"
+            echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+          *) fail "$url answered HTTP $status" ;;
+        esac
+        rm -f meta.json
+    - name: Upload with Trusted Publishing
+      if: steps.existing.outputs.publish == 'true'
+      shell: bash
+      env:
+        TARBALL: ${{ inputs.tarball }}
+        REGISTRY_HOST: ${{ inputs.registry-host }}
+      # A tarball runs no lifecycle scripts, and --ignore-scripts keeps it that way.
+      run: npm publish "$TARBALL" --registry "https://$REGISTRY_HOST/" --access public --provenance --ignore-scripts
+    - name: Confirm the registry serves provenance for these bytes
+      if: steps.existing.outputs.publish == 'true'
+      shell: bash
+      env:
+        REGISTRY_HOST: ${{ inputs.registry-host }}
+        NAME: ${{ steps.check.outputs.name }}
+        VERSION: ${{ steps.check.outputs.version }}
+        INTEGRITY: ${{ steps.check.outputs.integrity }}
+        VERIFY: ${{ github.action_path }}/verify-provenance.mjs
+      run: |
+        unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+        node "$VERIFY"
